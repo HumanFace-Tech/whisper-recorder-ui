@@ -117,6 +117,45 @@ test.describe('Whisper Recorder UI Play-through', () => {
     await expect(llmToast).toHaveClass(/show success/);
   });
 
+  test('LLM is skipped when disabled, even if both texts are available', async ({ page }) => {
+    await page.evaluate(() => {
+      const config = configManager.config;
+      config.llm.enabled = false;
+      config.llm.endpoint = 'http://localhost:11434/api/generate';
+      configManager.save();
+    });
+    await page.click('#recordButton');
+    await page.waitForTimeout(300);
+    await page.click('#recordButton', { force: true });
+    await page.waitForTimeout(800);
+
+    const state = await page.evaluate(() => ({
+      currentText: window.app.currentText,
+      processedText: window.app.processedText,
+      processStatusClass: document.getElementById('processStatus').className,
+      copyPolishedVisible: !document.getElementById('copyPolishedButton').classList.contains('hidden'),
+      copyRawVisible: !document.getElementById('copyRawButton').classList.contains('hidden')
+    }));
+    expect(state.currentText).toBeTruthy();
+    expect(state.processedText).toBeNull();
+    expect(state.processStatusClass).not.toMatch(/completed|active|clickable/);
+    expect(state.copyPolishedVisible).toBe(false);
+    expect(state.copyRawVisible).toBe(true);
+  });
+
+  test('stripReasoning removes <think> blocks from LLM output', async () => {
+    const samples = [
+      ['<think>\nLet me think...\n</think>\nHello world', 'Hello world'],
+      ['<think>step1</think>middle<think>step2</think>end', 'middleend'],
+      ['no thinking here', 'no thinking here'],
+      ['', ''],
+      [null, '']
+    ];
+    for (const [input, expected] of samples) {
+      expect(APIHelper.stripReasoning(input)).toBe(expected);
+    }
+  });
+
   test('model discovery populates dropdowns', async ({ page }) => {
     await page.click('#settingsToggle');
     await page.click('.settings-tab[data-tab="voice"]');

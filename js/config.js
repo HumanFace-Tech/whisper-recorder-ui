@@ -16,6 +16,7 @@ const DEFAULT_CONFIG = {
     maxCompletionTokens: 8192,
     enabled: true,
     reuseFromWhisper: false,
+    stripReasoning: true,
     systemPrompt: `You are a tool - a text processing assistant. Take the raw transcribed text and:
 1. Fix any grammar, spelling or transcribing issues (especially when it comes for programming terms, example 'length views integration' should become 'LangFuse Integration' and "slash var slash www" should become "/var/www"; or "c colon slash slash dubdubdub" should become "c://www".
 2. Add proper punctuations

@@ -487,6 +487,14 @@ class SettingsManager {
             </label>
             <div class="form-hint">When enabled, transcriptions will be sent to the LLM for improvement</div>
           </div>
+
+          <div class="form-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="llm-strip-reasoning" ${llm.stripReasoning !== false ? 'checked' : ''}>
+              <span>Strip model reasoning</span>
+            </label>
+            <div class="form-hint">Remove <code>&lt;think&gt;...&lt;/think&gt;</code> blocks emitted by reasoning models (qwen3, deepseek-r1, o1, etc.)</div>
+          </div>
         </div>
       </div>
 
@@ -850,6 +858,7 @@ class SettingsManager {
     const llmMaxCompletionTokens = document.getElementById('llm-max-completion-tokens');
     const llmPrompt = document.getElementById('llm-prompt');
     const llmEnabled = document.getElementById('llm-enabled');
+    const llmStripReasoning = document.getElementById('llm-strip-reasoning');
     const llmReuse = document.getElementById('llm-reuse-from-whisper');
 
     if (llmReuse) config.llm.reuseFromWhisper = llmReuse.checked;
@@ -876,6 +885,7 @@ class SettingsManager {
     if (llmMaxCompletionTokens) config.llm.maxCompletionTokens = parseInt(llmMaxCompletionTokens.value) || 8192;
     if (llmPrompt) config.llm.systemPrompt = llmPrompt.value || '';
     if (llmEnabled) config.llm.enabled = llmEnabled.checked;
+    if (llmStripReasoning) config.llm.stripReasoning = llmStripReasoning.checked;
 
     // Save to localStorage
     configManager.save();

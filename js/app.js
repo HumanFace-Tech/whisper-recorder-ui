@@ -169,11 +169,23 @@ class WhisperRecorderApp {
       this.updateStatusSection('transcribe', 'completed');
       this.updateContent(this.currentText);
       this.showActionButtons();
-      
-      // Step 2: LLM Processing
+
+      // Step 2: LLM Processing — gated on config.llm.enabled. When off, we
+      // skip the LLM entirely so the raw transcription is the final output
+      // (no network call, no extra latency). The Process tab stays inactive,
+      // Copy Polished hides itself via updateCopyButtons(), and Copy Raw
+      // remains available for the transcription result.
+      const llmEnabled = configManager.config.llm.enabled !== false;
+      if (!llmEnabled) {
+        this.processedText = null;
+        this.updateStatusSection('process', '');
+        Toast.success('Transcription complete (LLM disabled)');
+        return;
+      }
+
       this.updateStatusSection('process', 'processing');
       LoadingManager.show('Processing text...');
-      
+
       this.processedText = await this.llmAPI.processText(this.currentText);
       
       // Mark processing as complete and show processed content

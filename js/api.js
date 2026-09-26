@@ -39,6 +39,15 @@ class APIHelper {
     return idx === -1 ? text.trim() : text.slice(idx + marker.length).trim();
   }
 
+  // Remove `<think>...</think>` (and <think>...</think>) reasoning blocks
+  // emitted by reasoning models (qwen3, deepseek-r1, o1, etc.). Returns
+  // the trimmed remainder; falls back to the input trimmed if no marker.
+  static stripReasoning(text) {
+    if (!text) return text || '';
+    const stripped = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    return stripped;
+  }
+
   static async fetchModelIds(url, apiKey) {
     const headers = apiKey ? { 'Authorization': `Bearer ${apiKey}` } : {};
     const response = await fetch(url, { headers });
@@ -287,7 +296,8 @@ class LLMAPI {
       }
 
       const data = await APIHelper.parseResponse(response);
-      return APIHelper.extractText(data) || 'Error processing text.';
+      const extracted = APIHelper.extractText(data) || 'Error processing text.';
+      return llm.stripReasoning ? APIHelper.stripReasoning(extracted) : extracted;
     } catch (error) {
       console.error('Ollama API error:', error);
       throw new Error(`Text processing failed: ${error.message}`);
@@ -327,7 +337,8 @@ class LLMAPI {
       }
 
       const data = await APIHelper.parseResponse(response);
-      return APIHelper.extractText(data) || 'Error processing text.';
+      const extracted = APIHelper.extractText(data) || 'Error processing text.';
+      return llm.stripReasoning ? APIHelper.stripReasoning(extracted) : extracted;
     } catch (error) {
       console.error('OpenAI API error:', error);
       throw new Error(`Text processing failed: ${error.message}`);
@@ -336,7 +347,7 @@ class LLMAPI {
 
   async processCustom(text) {
     const { llm } = this.config;
-    
+
     try {
       const response = await fetch(llm.endpoint, {
         method: 'POST',
@@ -361,7 +372,8 @@ class LLMAPI {
       }
 
       const data = await APIHelper.parseResponse(response);
-      return APIHelper.extractText(data) || 'Error processing text.';
+      const extracted = APIHelper.extractText(data) || 'Error processing text.';
+      return llm.stripReasoning ? APIHelper.stripReasoning(extracted) : extracted;
     } catch (error) {
       console.error('Custom API error:', error);
       throw new Error(`Text processing failed: ${error.message}`);
