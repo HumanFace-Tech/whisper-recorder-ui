@@ -31,6 +31,22 @@ class APIHelper {
     // If it's an object but we don't recognize the keys, return stringified or empty
     return typeof data === 'object' ? JSON.stringify(data) : String(data);
   }
+
+  static stripAsrArtifact(text) {
+    if (!text) return '';
+    const marker = '<asr_text>';
+    const idx = text.lastIndexOf(marker);
+    return idx === -1 ? text.trim() : text.slice(idx + marker.length).trim();
+  }
+
+  static async fetchModelIds(url, apiKey) {
+    const headers = apiKey ? { 'Authorization': `Bearer ${apiKey}` } : {};
+    const response = await fetch(url, { headers });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    const ids = (data.data || data.models || []).map(m => m.id || m.name).filter(Boolean);
+    return [...new Set(ids)].sort();
+  }
 }
 
 class WhisperAPI {
@@ -71,7 +87,7 @@ class WhisperAPI {
       }
 
       const result = await APIHelper.parseResponse(response);
-      return APIHelper.extractText(result);
+      return APIHelper.stripAsrArtifact(APIHelper.extractText(result));
     };
 
     try {
@@ -115,7 +131,7 @@ class WhisperAPI {
       }
 
       const result = await APIHelper.parseResponse(response);
-      return APIHelper.extractText(result);
+      return APIHelper.stripAsrArtifact(APIHelper.extractText(result));
     } catch (error) {
       console.error('OpenAI Whisper API error:', error);
       throw new Error(`Transcription failed: ${error.message}`);
@@ -149,6 +165,22 @@ class WhisperAPI {
         throw new Error(`Connection failed. Note: Recording may still work even if this test fails due to CORS restrictions.`);
       }
       throw new Error(`Connection failed: ${error.message}`);
+    }
+  }
+
+  async getAvailableModels() {
+    const { whisper } = this.config;
+    try {
+      if (whisper.apiFormat === 'openai') {
+        const baseUrl = whisper.endpoint.split('/audio/transcriptions')[0];
+        return await APIHelper.fetchModelIds(`${baseUrl}/models`, whisper.apiKey);
+      } else {
+        const url = whisper.endpoint.replace(/\/asr.*$/, '') + '/v1/models';
+        return await APIHelper.fetchModelIds(url, '');
+      }
+    } catch (error) {
+      console.warn('Model discovery failed:', error);
+      return null;
     }
   }
 }
@@ -195,6 +227,29 @@ class LLMAPI {
       return true;
     } catch (error) {
       throw new Error(`Connection failed: ${error.message}`);
+    }
+  }
+
+  async getAvailableModels() {
+    const { llm } = this.config;
+    try {
+      if (llm.apiFormat === 'ollama') {
+        const baseUrl = new URL(llm.endpoint).origin;
+        const response = await fetch(`${baseUrl}/api/tags`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        const ids = (data.data?.models || data.models || []).map(m => m.name).filter(Boolean);
+        return [...new Set(ids)].sort();
+      } else if (llm.apiFormat === 'openai') {
+        const baseUrl = llm.endpoint.split('/chat/completions')[0];
+        return await APIHelper.fetchModelIds(`${baseUrl}/models`, llm.apiKey);
+      } else {
+        const baseUrl = llm.endpoint.split('/chat/completions')[0];
+        return await APIHelper.fetchModelIds(`${baseUrl}/models`, llm.apiKey);
+      }
+    } catch (error) {
+      console.warn('Model discovery failed:', error);
+      return null;
     }
   }
 

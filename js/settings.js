@@ -281,22 +281,16 @@ class SettingsManager {
           </div>
 
           <div class="form-row">
-            <label for="whisper-model">Model</label>
+            <label for="whisper-model">Model
+              <button class="btn btn-secondary btn-sm discover-btn" id="discover-whisper-models" type="button">
+                <span class="material-icons">refresh</span> Discover
+              </button>
+            </label>
             <select id="whisper-model">
-              <optgroup label="Groq Models">
-                <option value="whisper-large-v3-turbo" ${whisper.model === 'whisper-large-v3-turbo' ? 'selected' : ''}>
-                  whisper-large-v3-turbo (Fast, multilingual - recommended)
-                </option>
-                <option value="whisper-large-v3" ${whisper.model === 'whisper-large-v3' ? 'selected' : ''}>
-                  whisper-large-v3 (Highest accuracy)
-                </option>
-              </optgroup>
-              <optgroup label="OpenAI Models">
-                <option value="whisper-1" ${whisper.model === 'whisper-1' ? 'selected' : ''}>
-                  whisper-1 (General-purpose, multilingual)
-                </option>
-              </optgroup>
+              ${whisper.model ? `<option value="${whisper.model}" selected>${whisper.model} (current)</option>` : '<option value="">— select a model —</option>'}
             </select>
+            <input type="text" id="whisper-model-custom" class="hidden" value="${whisper.model}" placeholder="e.g. whisper-large-v3-turbo">
+            <div class="form-hint model-fallback hidden">Discovery failed or empty — enter the model name manually.</div>
           </div>
           
           <div class="form-row">
@@ -390,9 +384,16 @@ class SettingsManager {
           </div>
 
           <div class="form-row">
-            <label for="llm-model">Model</label>
-            <input type="text" id="llm-model" value="${llm.model}" 
-                   placeholder="gpt-4o-mini">
+            <label for="llm-model">Model
+              <button class="btn btn-secondary btn-sm discover-btn" id="discover-llm-models" type="button">
+                <span class="material-icons">refresh</span> Discover
+              </button>
+            </label>
+            <select id="llm-model">
+              ${llm.model ? `<option value="${llm.model}" selected>${llm.model} (current)</option>` : '<option value="">— select a model —</option>'}
+            </select>
+            <input type="text" id="llm-model-custom" class="hidden" value="${llm.model}" placeholder="e.g. gpt-4o-mini">
+            <div class="form-hint model-fallback hidden">Discovery failed or empty — enter the model name manually.</div>
           </div>
 
           <div class="form-row">
@@ -528,6 +529,17 @@ class SettingsManager {
       e.preventDefault();
       await this.testConnection('llm');
     });
+
+    // Model discovery buttons
+    this.content.querySelector('#discover-whisper-models')?.addEventListener('click', async (e) => {
+      e.preventDefault();
+      await this.discoverModels('whisper');
+    });
+
+    this.content.querySelector('#discover-llm-models')?.addEventListener('click', async (e) => {
+      e.preventDefault();
+      await this.discoverModels('llm');
+    });
   }
 
   async testConnection(type) {
@@ -564,6 +576,83 @@ class SettingsManager {
         btn.innerHTML = originalContent;
         btn.classList.remove('btn-success', 'btn-danger');
       }, 3000);
+    }
+  }
+
+  async discoverModels(type) {
+    this.updateConfigFromForm();
+    configManager.save();
+
+    const config = configManager.config;
+    const btn = document.getElementById(`discover-${type}-models`);
+    const originalContent = btn.innerHTML;
+
+    try {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="material-icons rotating">sync</span> Discovering...';
+
+      const api = type === 'whisper' ? new WhisperAPI(config) : new LLMAPI(config);
+      const models = await api.getAvailableModels();
+
+      if (!models || models.length === 0) {
+        throw new Error('No models returned');
+      }
+
+      const selectId = `${type}-model`;
+      const customId = `${type}-model-custom`;
+      const select = document.getElementById(selectId);
+      const customInput = document.getElementById(customId);
+      const hint = customInput?.nextElementSibling;
+
+      select.innerHTML = `<option value="">— select a model —</option>`;
+      const optgroup = document.createElement('optgroup');
+      optgroup.label = type === 'whisper' ? 'Audio Models (discovered)' : 'Text Models (discovered)';
+
+      const currentModel = type === 'whisper' ? config.whisper.model : config.llm.model;
+      let currentFound = false;
+
+      models.forEach(id => {
+        const opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = id;
+        if (id === currentModel) {
+          opt.selected = true;
+          currentFound = true;
+        }
+        optgroup.appendChild(opt);
+      });
+
+      select.appendChild(optgroup);
+
+      if (!currentFound && currentModel) {
+        const extraOpt = document.createElement('option');
+        extraOpt.value = currentModel;
+        extraOpt.textContent = `${currentModel} (current)`;
+        extraOpt.selected = true;
+        select.appendChild(extraOpt);
+      }
+
+      select.classList.remove('hidden');
+      customInput?.classList.add('hidden');
+      hint?.classList.add('hidden');
+
+      Toast.success(`Discovered ${models.length} models`);
+    } catch (error) {
+      console.error(`Model discovery failed for ${type}:`, error);
+      Toast.error(`Model discovery failed: ${error.message}`);
+
+      const selectId = `${type}-model`;
+      const customId = `${type}-model-custom`;
+      const select = document.getElementById(selectId);
+      const customInput = document.getElementById(customId);
+      const hint = customInput?.nextElementSibling;
+
+      select?.classList.add('hidden');
+      customInput?.classList.remove('hidden');
+      hint?.classList.remove('hidden');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = originalContent;
     }
   }
 
@@ -624,7 +713,7 @@ class SettingsManager {
   updatePlaceholders() {
     const whisperFormat = document.getElementById('whisper-format')?.value;
     const llmFormat = document.getElementById('llm-format')?.value;
-    
+
     // Update placeholders based on selected formats
     if (whisperFormat === 'openai') {
       document.getElementById('whisper-endpoint').placeholder = 'https://api.openai.com/v1/audio/transcriptions';
@@ -634,10 +723,8 @@ class SettingsManager {
 
     if (llmFormat === 'openai') {
       document.getElementById('llm-endpoint').placeholder = 'https://api.openai.com/v1/chat/completions';
-      document.getElementById('llm-model').placeholder = 'gpt-4';
     } else if (llmFormat === 'ollama') {
       document.getElementById('llm-endpoint').placeholder = 'http://localhost:11434/api/generate';
-      document.getElementById('llm-model').placeholder = 'qwen2.5-coder:14b';
     }
   }
 
@@ -654,7 +741,11 @@ class SettingsManager {
     if (whisperEndpoint) config.whisper.endpoint = whisperEndpoint.value || '';
     if (whisperFormat) config.whisper.apiFormat = whisperFormat.value || 'local';
     if (whisperKey) config.whisper.apiKey = whisperKey.value || '';
-    if (whisperModel) config.whisper.model = whisperModel.value || 'whisper-large-v3-turbo';
+    if (whisperModel) {
+      const modelVal = whisperModel.value;
+      const customVal = document.getElementById('whisper-model-custom')?.value || '';
+      config.whisper.model = (modelVal && modelVal !== '') ? modelVal : customVal || 'whisper-large-v3-turbo';
+    }
     if (whisperPrompt) config.whisper.prompt = whisperPrompt.value || '';
 
     // LLM settings
@@ -670,7 +761,11 @@ class SettingsManager {
     if (llmFormat) config.llm.apiFormat = llmFormat.value || 'ollama';
     if (llmEndpoint) config.llm.endpoint = llmEndpoint.value || '';
     if (llmKey) config.llm.apiKey = llmKey.value || '';
-    if (llmModel) config.llm.model = llmModel.value || '';
+    if (llmModel) {
+      const modelVal = llmModel.value;
+      const customVal = document.getElementById('llm-model-custom')?.value || '';
+      config.llm.model = (modelVal && modelVal !== '') ? modelVal : customVal;
+    }
     if (llmTemperature) config.llm.temperature = parseFloat(llmTemperature.value) || 0.7;
     if (llmMaxCompletionTokens) config.llm.maxCompletionTokens = parseInt(llmMaxCompletionTokens.value) || 8192;
     if (llmPrompt) config.llm.systemPrompt = llmPrompt.value || '';
