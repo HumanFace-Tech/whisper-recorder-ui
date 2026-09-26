@@ -54,6 +54,8 @@ Visit: **[https://humanface-tech.github.io/whisper-recorder-ui/](https://humanfa
 
 The entire app runs client-side with no backend dependencies, making it completely portable and privacy-friendly.
 
+**Audio format:** browsers record via MediaRecorder in WebM/Opus (Chrome/Edge) or OGG/Opus (Firefox). llama.cpp's miniaudio backend (used by `qwen3-asr` and friends) only decodes WAV/FLAC/MP3 — not WebM/Opus — so the app transcodes in-browser before uploading. Default path is **MP3 32 kbps mono** via the vendored lamejs (~8× smaller than WAV, no perceptible loss for speech); if lamejs fails to load, it falls back to WAV. Servers that natively accept Opus (Groq, OpenAI) happily consume the MP3 too.
+
 *For detailed technical background, read the [Voice to Code - Blog Article](https://nikro.me/articles/professional/whisper-voice-code/).*
 
 ## Quick Setup with Presets

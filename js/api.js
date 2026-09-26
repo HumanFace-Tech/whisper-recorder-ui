@@ -105,9 +105,13 @@ class WhisperAPI {
 
   async transcribeOpenAI(audioBlob) {
     const { whisper } = this.config;
+    if (!whisper.model || !whisper.model.trim()) {
+      throw new Error('No model selected — pick one in settings (Voice → Model → Discover) or type a custom name.');
+    }
     const formData = new FormData();
-    formData.append('file', audioBlob, 'recording.wav');
-    formData.append('model', whisper.model);
+    const ext = audioBlob.type && /mpeg|mp3/i.test(audioBlob.type) ? 'mp3' : 'wav';
+    formData.append('file', audioBlob, `recording.${ext}`);
+    formData.append('model', whisper.model.trim());
     formData.append('response_format', 'json'); // More reliable than 'text' for parsing
     
     // Add optional prompt parameter if provided
@@ -292,7 +296,10 @@ class LLMAPI {
 
   async processOpenAI(text) {
     const { llm } = this.config;
-    
+    if (!llm.model || !llm.model.trim()) {
+      throw new Error('No model selected — pick one in settings (Formatting → Model → Discover) or type a custom name.');
+    }
+
     try {
       const requestBody = {
         model: llm.model,
@@ -405,11 +412,16 @@ class AudioRecorder {
       this.mediaRecorder.onstop = async () => {
         try {
           const audioBlob = await AudioUtils.createAudioFile(
-            this.chunks, 
+            this.chunks,
             this.mediaRecorder.mimeType
           );
+          // Transcode to MP3 (≈8× smaller than WAV) — llama.cpp's audio
+          // handler only accepts WAV/FLAC/MP3 and rejects browser-native
+          // webm/opus. AudioUtils.convertToMp3 tries MP3 via lamejs, falls
+          // back to WAV if lamejs is unavailable.
+          const mp3Blob = await AudioUtils.convertToMp3(audioBlob);
           this.cleanup();
-          resolve(audioBlob);
+          resolve(mp3Blob);
         } catch (error) {
           reject(error);
         }
