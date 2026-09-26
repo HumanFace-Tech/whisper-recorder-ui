@@ -191,7 +191,7 @@ class SettingsManager {
       </div>
       
       <div class="settings-tab-content ${this.activeTab === 'formatting' ? 'active' : ''}" data-content="formatting">
-        ${this.renderFormattingTab(config.llm)}
+        ${this.renderFormattingTab(config.llm, config.whisper)}
       </div>
     `;
 
@@ -257,12 +257,6 @@ class SettingsManager {
         </div>
         <div class="settings-group-content">
           <div class="form-row">
-            <label for="whisper-endpoint">API Endpoint</label>
-            <input type="text" id="whisper-endpoint" value="${whisper.endpoint}" 
-                   placeholder="http://localhost:9100/asr">
-          </div>
-
-          <div class="form-row">
             <label for="whisper-format">API Format</label>
             <select id="whisper-format">
               <option value="local" ${whisper.apiFormat === 'local' ? 'selected' : ''}>
@@ -275,8 +269,14 @@ class SettingsManager {
           </div>
 
           <div class="form-row">
+            <label for="whisper-endpoint">API Endpoint</label>
+            <input type="text" id="whisper-endpoint" value="${whisper.endpoint}"
+                   placeholder="http://localhost:9100/asr">
+          </div>
+
+          <div class="form-row">
             <label for="whisper-key">API Key</label>
-            <input type="password" id="whisper-key" value="${whisper.apiKey}" 
+            <input type="password" id="whisper-key" value="${whisper.apiKey}"
                    placeholder="Leave empty for local services">
           </div>
 
@@ -287,12 +287,16 @@ class SettingsManager {
               </button>
             </label>
             <select id="whisper-model">
-              ${whisper.model ? `<option value="${whisper.model}" selected>${whisper.model} (current)</option>` : '<option value="">— select a model —</option>'}
+              ${whisper.model
+                ? `<option value="${whisper.model}" selected>${whisper.model} (current)</option>`
+                : '<option value="__custom__" selected>✏️ Custom model…</option>'}
+              ${whisper.model ? '<option value="__custom__">✏️ Custom model…</option>' : ''}
             </select>
-            <input type="text" id="whisper-model-custom" class="hidden" value="${whisper.model}" placeholder="e.g. whisper-large-v3-turbo">
+            <input type="text" id="whisper-model-custom" class="${whisper.model ? 'hidden' : ''}" value="${whisper.model}" placeholder="e.g. whisper-large-v3-turbo">
             <div class="form-hint model-fallback hidden">Discovery failed or empty — enter the model name manually.</div>
+            <div class="form-hint">Servers like llama-swap return all model types in one list — pick an ASR/transcription model here.</div>
           </div>
-          
+
           <div class="form-row">
             <label for="whisper-prompt">
               Transcription Prompt (Optional)
@@ -345,7 +349,24 @@ class SettingsManager {
     `;
   }
 
-  renderFormattingTab(llm) {
+  deriveLlmFromWhisper(whisper) {
+    if (!whisper || !whisper.endpoint) return null;
+    let endpoint;
+    if (whisper.apiFormat === 'openai') {
+      const base = whisper.endpoint.replace(/\/audio\/transcriptions\/?$/, '');
+      endpoint = `${base.replace(/\/$/, '')}/chat/completions`;
+    } else if (whisper.apiFormat === 'local') {
+      const base = whisper.endpoint.replace(/\/asr\/?$/, '');
+      endpoint = `${base.replace(/\/$/, '')}/v1/chat/completions`;
+    } else {
+      endpoint = whisper.endpoint;
+    }
+    return { endpoint, apiFormat: whisper.apiFormat, apiKey: whisper.apiKey || '' };
+  }
+
+  renderFormattingTab(llm, whisper) {
+    const reuseOn = !!llm.reuseFromWhisper;
+    const derived = this.deriveLlmFromWhisper(whisper);
     return `
       <div class="settings-group">
         <div class="settings-group-header" onclick="this.parentElement.classList.toggle('collapsed')">
@@ -357,30 +378,49 @@ class SettingsManager {
         </div>
         <div class="settings-group-content">
           <div class="form-row">
-            <label for="llm-format">API Format</label>
-            <select id="llm-format">
-              <option value="ollama" ${llm.apiFormat === 'ollama' ? 'selected' : ''}>
-                Ollama (Local)
-              </option>
-              <option value="openai" ${llm.apiFormat === 'openai' ? 'selected' : ''}>
-                OpenAI/Groq Compatible
-              </option>
-              <option value="custom" ${llm.apiFormat === 'custom' ? 'selected' : ''}>
-                Custom API
-              </option>
-            </select>
+            <label class="checkbox-label">
+              <input type="checkbox" id="llm-reuse-from-whisper" ${reuseOn ? 'checked' : ''}>
+              <span>Reuse API from VOICE</span>
+            </label>
+            <div class="form-hint">When enabled, the LLM uses the same backend and credentials as the Voice tab — useful for llama-swap and other unified OpenAI-compatible servers.</div>
           </div>
 
-          <div class="form-row">
-            <label for="llm-endpoint">API Endpoint</label>
-            <input type="text" id="llm-endpoint" value="${llm.endpoint}" 
-                   placeholder="http://localhost:1234/v1/chat/completions">
+          <div id="llm-api-fields" ${reuseOn ? 'style="display:none"' : ''}>
+            <div class="form-row">
+              <label for="llm-format">API Format</label>
+              <select id="llm-format">
+                <option value="ollama" ${llm.apiFormat === 'ollama' ? 'selected' : ''}>
+                  Ollama (Local)
+                </option>
+                <option value="openai" ${llm.apiFormat === 'openai' ? 'selected' : ''}>
+                  OpenAI/Groq Compatible
+                </option>
+                <option value="custom" ${llm.apiFormat === 'custom' ? 'selected' : ''}>
+                  Custom API
+                </option>
+              </select>
+            </div>
+
+            <div class="form-row">
+              <label for="llm-endpoint">API Endpoint</label>
+              <input type="text" id="llm-endpoint" value="${llm.endpoint}"
+                     placeholder="http://localhost:1234/v1/chat/completions">
+            </div>
+
+            <div class="form-row">
+              <label for="llm-key">API Key</label>
+              <input type="password" id="llm-key" value="${llm.apiKey}"
+                     placeholder="Leave empty for local services">
+            </div>
           </div>
 
-          <div class="form-row">
-            <label for="llm-key">API Key</label>
-            <input type="password" id="llm-key" value="${llm.apiKey}" 
-                   placeholder="Leave empty for local services">
+          <div class="form-row llm-reuse-info" id="llm-reuse-info" ${reuseOn ? '' : 'style="display:none"'}>
+            <div class="form-hint">
+              Using <strong>VOICE</strong> settings →
+              <code id="llm-reuse-endpoint">${derived ? derived.endpoint : ''}</code>
+              <br>
+              <small>Format: <span id="llm-reuse-format">${derived ? derived.apiFormat : ''}</span></small>
+            </div>
           </div>
 
           <div class="form-row">
@@ -390,10 +430,14 @@ class SettingsManager {
               </button>
             </label>
             <select id="llm-model">
-              ${llm.model ? `<option value="${llm.model}" selected>${llm.model} (current)</option>` : '<option value="">— select a model —</option>'}
+              ${llm.model
+                ? `<option value="${llm.model}" selected>${llm.model} (current)</option>`
+                : '<option value="__custom__" selected>✏️ Custom model…</option>'}
+              ${llm.model ? '<option value="__custom__">✏️ Custom model…</option>' : ''}
             </select>
-            <input type="text" id="llm-model-custom" class="hidden" value="${llm.model}" placeholder="e.g. gpt-4o-mini">
+            <input type="text" id="llm-model-custom" class="${llm.model ? 'hidden' : ''}" value="${llm.model}" placeholder="e.g. gpt-4o-mini">
             <div class="form-hint model-fallback hidden">Discovery failed or empty — enter the model name manually.</div>
+            <div class="form-hint">Servers like llama-swap return all model types in one list — pick a text-generation model here.</div>
           </div>
 
           <div class="form-row">
@@ -540,6 +584,45 @@ class SettingsManager {
       e.preventDefault();
       await this.discoverModels('llm');
     });
+
+    // Show/hide the Custom manual-entry input based on select value
+    this.content.querySelector('#whisper-model')?.addEventListener('change', () => this.syncModelCustomVisibility('whisper'));
+    this.content.querySelector('#llm-model')?.addEventListener('change', () => this.syncModelCustomVisibility('llm'));
+    this.syncModelCustomVisibility('whisper');
+    this.syncModelCustomVisibility('llm');
+
+    // Reuse-from-VOICE toggle: show/hide fields and refresh derived banner.
+    const reuseToggle = this.content.querySelector('#llm-reuse-from-whisper');
+    if (reuseToggle) {
+      reuseToggle.addEventListener('change', (e) => {
+        this.updateConfigFromForm();
+        this.toggleLlmReuseUI(e.target.checked);
+      });
+    }
+  }
+
+  toggleLlmReuseUI(checked) {
+    const fields = document.getElementById('llm-api-fields');
+    const info = document.getElementById('llm-reuse-info');
+    if (fields) fields.style.display = checked ? 'none' : '';
+    if (info) info.style.display = checked ? '' : 'none';
+
+    if (checked) {
+      const derived = this.deriveLlmFromWhisper(configManager.config.whisper);
+      if (derived) {
+        const ep = document.getElementById('llm-reuse-endpoint');
+        const fmt = document.getElementById('llm-reuse-format');
+        if (ep) ep.textContent = derived.endpoint;
+        if (fmt) fmt.textContent = derived.apiFormat;
+      }
+    }
+  }
+
+  syncModelCustomVisibility(type) {
+    const select = document.getElementById(`${type}-model`);
+    const customInput = document.getElementById(`${type}-model-custom`);
+    if (!select || !customInput) return;
+    customInput.classList.toggle('hidden', select.value !== '__custom__');
   }
 
   async testConnection(type) {
@@ -604,9 +687,12 @@ class SettingsManager {
       const customInput = document.getElementById(customId);
       const hint = customInput?.nextElementSibling;
 
+      const prevSelected = select?.value;
+      const prevWasCustom = prevSelected === '__custom__';
+
       select.innerHTML = `<option value="">— select a model —</option>`;
       const optgroup = document.createElement('optgroup');
-      optgroup.label = type === 'whisper' ? 'Audio Models (discovered)' : 'Text Models (discovered)';
+      optgroup.label = 'Discovered Models';
 
       const currentModel = type === 'whisper' ? config.whisper.model : config.llm.model;
       let currentFound = false;
@@ -632,9 +718,16 @@ class SettingsManager {
         select.appendChild(extraOpt);
       }
 
+      const customOpt = document.createElement('option');
+      customOpt.value = '__custom__';
+      customOpt.textContent = '✏️ Custom model…';
+      select.appendChild(customOpt);
+
+      if (prevWasCustom) select.value = '__custom__';
+
       select.classList.remove('hidden');
-      customInput?.classList.add('hidden');
       hint?.classList.add('hidden');
+      this.syncModelCustomVisibility(type);
 
       Toast.success(`Discovered ${models.length} models`);
     } catch (error) {
@@ -744,7 +837,7 @@ class SettingsManager {
     if (whisperModel) {
       const modelVal = whisperModel.value;
       const customVal = document.getElementById('whisper-model-custom')?.value || '';
-      config.whisper.model = (modelVal && modelVal !== '') ? modelVal : customVal || 'whisper-large-v3-turbo';
+      config.whisper.model = (modelVal && modelVal !== '__custom__') ? modelVal : customVal;
     }
     if (whisperPrompt) config.whisper.prompt = whisperPrompt.value || '';
 
@@ -757,14 +850,27 @@ class SettingsManager {
     const llmMaxCompletionTokens = document.getElementById('llm-max-completion-tokens');
     const llmPrompt = document.getElementById('llm-prompt');
     const llmEnabled = document.getElementById('llm-enabled');
+    const llmReuse = document.getElementById('llm-reuse-from-whisper');
 
-    if (llmFormat) config.llm.apiFormat = llmFormat.value || 'ollama';
-    if (llmEndpoint) config.llm.endpoint = llmEndpoint.value || '';
-    if (llmKey) config.llm.apiKey = llmKey.value || '';
+    if (llmReuse) config.llm.reuseFromWhisper = llmReuse.checked;
+
+    if (config.llm.reuseFromWhisper) {
+      const derived = this.deriveLlmFromWhisper(config.whisper);
+      if (derived) {
+        config.llm.endpoint = derived.endpoint;
+        config.llm.apiFormat = derived.apiFormat;
+        config.llm.apiKey = derived.apiKey;
+      }
+    } else {
+      if (llmFormat) config.llm.apiFormat = llmFormat.value || 'ollama';
+      if (llmEndpoint) config.llm.endpoint = llmEndpoint.value || '';
+      if (llmKey) config.llm.apiKey = llmKey.value || '';
+    }
+
     if (llmModel) {
       const modelVal = llmModel.value;
       const customVal = document.getElementById('llm-model-custom')?.value || '';
-      config.llm.model = (modelVal && modelVal !== '') ? modelVal : customVal;
+      config.llm.model = (modelVal && modelVal !== '__custom__') ? modelVal : customVal;
     }
     if (llmTemperature) config.llm.temperature = parseFloat(llmTemperature.value) || 0.7;
     if (llmMaxCompletionTokens) config.llm.maxCompletionTokens = parseInt(llmMaxCompletionTokens.value) || 8192;

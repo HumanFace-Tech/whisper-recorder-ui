@@ -22,7 +22,8 @@ test.describe('Whisper Recorder UI Play-through', () => {
         start() {
           this.state = 'recording';
           setTimeout(() => {
-            this.ondataavailable({ data: new Blob(['test'], { type: 'audio/webm' }) });
+            const audioBytes = new Uint8Array(4096);
+            this.ondataavailable({ data: new Blob([audioBytes], { type: 'audio/webm' }) });
           }, 100);
         }
         stop() {
@@ -120,13 +121,100 @@ test.describe('Whisper Recorder UI Play-through', () => {
     await page.click('#settingsToggle');
     await page.click('.settings-tab[data-tab="voice"]');
     await page.click('#discover-whisper-models');
-    await expect(page.locator('#whisper-model option')).toHaveCount(4, { timeout: 5000 }); // placeholder + 2 discovered + current
+    await expect(page.locator('#whisper-model option')).toHaveCount(4, { timeout: 5000 }); // placeholder + 2 discovered + Custom
     const opts = await page.locator('#whisper-model option').allTextContents();
     expect(opts.join(' ')).toContain('qwen3-asr');
+    expect(opts.join(' ')).toContain('Custom');
     await page.click('.settings-tab[data-tab="formatting"]');
     await page.selectOption('#llm-format', 'openai');
     await page.fill('#llm-endpoint', 'https://api.groq.com/openai/v1/chat/completions');
     await page.click('#discover-llm-models');
     await expect(page.locator('#llm-model option')).toHaveCount(4, { timeout: 5000 });
+  });
+
+  test('empty recording shows friendly microphone error', async ({ page }) => {
+    // Override MediaRecorder with one that fires ondataavailable with an empty Blob
+    await page.evaluate(() => {
+      window.MediaRecorder = class EmptyRecorder {
+        constructor() { this.state = 'inactive'; }
+        start() {
+          this.state = 'recording';
+          setTimeout(() => this.ondataavailable({ data: new Blob([], { type: 'audio/webm' }) }), 50);
+        }
+        stop() {
+          this.state = 'inactive';
+          setTimeout(() => this.onstop(), 50);
+        }
+        static isTypeSupported() { return true; }
+      };
+    });
+    await page.reload();
+    await page.waitForTimeout(500);
+
+    await page.click('#recordButton');
+    await page.waitForTimeout(300);
+    await page.click('#recordButton', { force: true });
+    await page.waitForTimeout(500);
+
+    const content = await page.textContent('#contentBox');
+    expect(content).toMatch(/No audio captured/i);
+  });
+
+  test('Custom model option toggles manual entry input', async ({ page }) => {
+    await page.click('#settingsToggle');
+    await page.click('.settings-tab[data-tab="voice"]');
+    await page.selectOption('#whisper-format', 'openai');
+    await page.fill('#whisper-endpoint', 'https://api.example.com/v1/audio/transcriptions');
+
+    // Discover populates and adds Custom option
+    await page.click('#discover-whisper-models');
+    await page.waitForTimeout(800);
+    const voiceOpts = await page.locator('#whisper-model option').allTextContents();
+    expect(voiceOpts.join(' ')).toContain('Custom');
+    await expect(page.locator('#whisper-model-custom')).toBeHidden();
+
+    // Pick Custom → input appears
+    await page.selectOption('#whisper-model', '__custom__');
+    await expect(page.locator('#whisper-model-custom')).toBeVisible();
+
+    // Type a custom value and save
+    await page.fill('#whisper-model-custom', 'my-finetuned-whisper');
+    await page.click('#saveConfig');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('whisper-recorder-config')).whisper);
+    expect(saved.model).toBe('my-finetuned-whisper');
+
+    // Reopen settings → custom value is shown selected, Custom option present
+    await page.click('#closeSettings');
+    await page.click('#settingsToggle');
+    await page.click('.settings-tab[data-tab="voice"]');
+    const reopenSelected = await page.evaluate(() => document.getElementById('whisper-model').value);
+    expect(reopenSelected).toBe('my-finetuned-whisper');
+    await expect(page.locator('#whisper-model-custom')).toBeHidden();
+  });
+
+  test('reuse API from voice derives LLM endpoint from whisper', async ({ page }) => {
+    await page.click('#settingsToggle');
+    await page.click('.settings-tab[data-tab="voice"]');
+    await page.selectOption('#whisper-format', 'openai');
+    await page.fill('#whisper-endpoint', 'https://api.example.com/v1/audio/transcriptions');
+    await page.fill('#whisper-key', 'shared-key');
+
+    await page.click('.settings-tab[data-tab="formatting"]');
+    await page.check('#llm-reuse-from-whisper');
+    await expect(page.locator('#llm-api-fields')).toBeHidden();
+    await expect(page.locator('#llm-reuse-info')).toBeVisible();
+    await expect(page.locator('#llm-reuse-endpoint')).toHaveText('https://api.example.com/v1/chat/completions');
+    await expect(page.locator('#llm-reuse-format')).toHaveText('openai');
+
+    await page.click('#saveConfig');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('whisper-recorder-config')).llm);
+    expect(saved.reuseFromWhisper).toBe(true);
+    expect(saved.endpoint).toBe('https://api.example.com/v1/chat/completions');
+    expect(saved.apiFormat).toBe('openai');
+    expect(saved.apiKey).toBe('shared-key');
+
+    await page.uncheck('#llm-reuse-from-whisper');
+    await expect(page.locator('#llm-api-fields')).toBeVisible();
+    await expect(page.locator('#llm-reuse-info')).toBeHidden();
   });
 });

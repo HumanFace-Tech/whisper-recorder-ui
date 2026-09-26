@@ -27,8 +27,9 @@ class WhisperRecorderApp {
     this.contentBox = document.getElementById('contentBox');
     this.actionButtons = document.getElementById('actionButtons');
     this.retryButton = document.getElementById('retryButton');
-    this.copyButton = document.getElementById('copyButton');
-    
+    this.copyRawButton = document.getElementById('copyRawButton');
+    this.copyPolishedButton = document.getElementById('copyPolishedButton');
+
     // Check if all elements are found
     const requiredElements = {
       recordButton: this.recordButton,
@@ -37,7 +38,8 @@ class WhisperRecorderApp {
       contentBox: this.contentBox,
       actionButtons: this.actionButtons,
       retryButton: this.retryButton,
-      copyButton: this.copyButton
+      copyRawButton: this.copyRawButton,
+      copyPolishedButton: this.copyPolishedButton
     };
     
     const missingElements = Object.entries(requiredElements)
@@ -69,9 +71,12 @@ class WhisperRecorderApp {
       this.retryProcess();
     });
 
-    // Copy button
-    this.copyButton.addEventListener('click', () => {
-      this.copyToClipboard();
+    // Copy buttons (raw + polished)
+    this.copyRawButton.addEventListener('click', () => {
+      this.copyToClipboard('raw');
+    });
+    this.copyPolishedButton.addEventListener('click', () => {
+      this.copyToClipboard('polished');
     });
 
     // Keyboard shortcuts
@@ -143,10 +148,17 @@ class WhisperRecorderApp {
 
   async processAudio(audioBlob) {
     try {
+      // Guard against empty/near-empty captures — headless browsers (and some
+      // real mic glitches) can hand us a 0-byte blob. Send it to the server
+      // and the user gets a confusing "Failed to load image or audio file".
+      if (!audioBlob || audioBlob.size < 500) {
+        throw new Error('No audio captured — check your microphone and try again.');
+      }
+
       // Step 1: Transcription
       this.updateStatusSection('transcribe', 'processing');
       LoadingManager.show('Transcribing audio...');
-      
+
       this.currentText = await this.whisperAPI.transcribe(audioBlob);
       
       if (!this.currentText || this.currentText.trim() === '') {
@@ -172,8 +184,8 @@ class WhisperRecorderApp {
       LoadingManager.hide();
       this.showActionButtons();
       
-      // Auto-copy to clipboard
-      await this.copyToClipboard();
+      // Auto-copy polished text to clipboard
+      await this.copyToClipboard('polished');
       
       Toast.success('Processing complete!');
       
@@ -266,6 +278,16 @@ class WhisperRecorderApp {
   showActionButtons() {
     DOMUtils.show(this.actionButtons);
     DOMUtils.hide(this.retryButton);
+    this.updateCopyButtons();
+  }
+
+  updateCopyButtons() {
+    if (this.copyRawButton) {
+      this.copyRawButton.classList.toggle('hidden', !this.currentText);
+    }
+    if (this.copyPolishedButton) {
+      this.copyPolishedButton.classList.toggle('hidden', !this.processedText);
+    }
   }
 
   showRetryButton() {
@@ -304,19 +326,19 @@ class WhisperRecorderApp {
     this.updateContent('Click record to start...');
   }
 
-  async copyToClipboard() {
-    const textToCopy = this.processedText || this.currentText;
-    
-    if (!textToCopy) {
-      Toast.error('No text to copy');
+  async copyToClipboard(source) {
+    const text = source === 'raw' ? this.currentText : this.processedText;
+
+    if (!text) {
+      Toast.error(`No ${source === 'raw' ? 'raw' : 'polished'} text to copy`);
       return;
     }
-    
+
     try {
-      const success = await ClipboardUtils.copy(textToCopy);
-      
+      const success = await ClipboardUtils.copy(text);
+      const label = source === 'raw' ? 'Raw' : 'Polished';
       if (success) {
-        Toast.success('Copied to clipboard!');
+        Toast.success(`Copied ${label.toLowerCase()} text to clipboard!`);
       } else {
         Toast.error('Failed to copy to clipboard');
       }

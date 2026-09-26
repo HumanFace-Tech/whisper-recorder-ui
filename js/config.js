@@ -4,17 +4,18 @@ const DEFAULT_CONFIG = {
     endpoint: '/asr',
     apiFormat: 'local', // 'local' | 'openai'
     apiKey: '',
-    model: 'whisper-large-v3-turbo',
+    model: '',
     prompt: '' // Optional: Guide transcription with context, proper nouns, or style
   },
   llm: {
     apiFormat: 'ollama', // 'ollama' | 'openai' | 'custom'
     endpoint: 'http://localhost:11434/api/generate',
-    model: 'qwen2.5-coder:14b',
+    model: '',
     apiKey: '',
     temperature: 0.7,
     maxCompletionTokens: 8192,
     enabled: true,
+    reuseFromWhisper: false,
     systemPrompt: `You are a tool - a text processing assistant. Take the raw transcribed text and:
 1. Fix any grammar, spelling or transcribing issues (especially when it comes for programming terms, example 'length views integration' should become 'LangFuse Integration' and "slash var slash www" should become "/var/www"; or "c colon slash slash dubdubdub" should become "c://www".
 2. Add proper punctuations
