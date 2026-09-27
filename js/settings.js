@@ -298,19 +298,32 @@ class SettingsManager {
           </div>
 
           <div class="form-row">
+            <label for="whisper-language">Language
+              <span style="font-size: 0.85em; color: var(--text-muted); font-weight: normal;">
+                ISO-639-1 code that locks the model to a single language
+              </span>
+            </label>
+            <input type="text" id="whisper-language" value="${whisper.language || 'en'}"
+                   placeholder="en" maxlength="10" style="text-transform: lowercase;">
+            <div class="form-hint">
+              Default <code>en</code>. Leave empty for server-side auto-detect. Works with <strong>Qwen3-ASR</strong> (locks to one language — fixes the bilingual-mixing bug on noisy audio), Whisper, and Groq. Common codes: <code>en</code>, <code>zh</code>, <code>zh_TW</code>, <code>de</code>, <code>es</code>, <code>fr</code>, <code>it</code>, <code>ja</code>, <code>ko</code>, <code>pt</code>, <code>ru</code>, <code>nl</code>, <code>sv</code>, <code>fi</code>, <code>pl</code>, <code>cs</code>, <code>fa</code>, <code>el</code>, <code>hi</code>, <code>ms</code>, <code>tr</code>, <code>th</code>, <code>vi</code>.
+            </div>
+          </div>
+
+          <div class="form-row">
             <label for="whisper-prompt">
               Transcription Prompt (Optional)
               <span style="font-size: 0.85em; color: var(--text-muted); font-weight: normal;">
                 Guide transcription with context, proper nouns, or style
               </span>
             </label>
-            <textarea id="whisper-prompt" rows="3" 
+            <textarea id="whisper-prompt" rows="3"
                       placeholder="Examples:&#10;• Meeting with Sarah Chen about the Kubernetes project.&#10;• Technical discussion. Proper punctuation and capitalization.&#10;• Company names: OpenAI, HumanFace Tech, WhisperBot">${whisper.prompt || ''}</textarea>
             <small style="color: var(--text-muted); font-size: 0.85em; margin-top: 4px; display: block;">
               💡 Tip: Include names, technical terms, or an example sentence with desired punctuation style
             </small>
           </div>
-          
+
           <div class="form-row">
             <button class="btn btn-secondary btn-sm test-connection-btn" id="test-whisper-connection" type="button">
               <span class="material-icons">cloud_done</span>
@@ -838,6 +851,7 @@ class SettingsManager {
     const whisperKey = document.getElementById('whisper-key');
     const whisperModel = document.getElementById('whisper-model');
     const whisperPrompt = document.getElementById('whisper-prompt');
+    const whisperLanguage = document.getElementById('whisper-language');
 
     if (whisperEndpoint) config.whisper.endpoint = whisperEndpoint.value || '';
     if (whisperFormat) config.whisper.apiFormat = whisperFormat.value || 'local';
@@ -848,6 +862,7 @@ class SettingsManager {
       config.whisper.model = (modelVal && modelVal !== '__custom__') ? modelVal : customVal;
     }
     if (whisperPrompt) config.whisper.prompt = whisperPrompt.value || '';
+    if (whisperLanguage) config.whisper.language = whisperLanguage.value.trim();
 
     // LLM settings
     const llmFormat = document.getElementById('llm-format');

@@ -177,6 +177,7 @@ class WhisperRecorderApp {
       // remains available for the transcription result.
       const llmEnabled = configManager.config.llm.enabled !== false;
       if (!llmEnabled) {
+        LoadingManager.hide();
         this.processedText = null;
         this.updateStatusSection('process', '');
         Toast.success('Transcription complete (LLM disabled)');

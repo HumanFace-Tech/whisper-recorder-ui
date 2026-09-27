@@ -117,6 +117,84 @@ test.describe('Whisper Recorder UI Play-through', () => {
     await expect(llmToast).toHaveClass(/show success/);
   });
 
+  test('transcribeOpenAI sends configured language and prompt', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      let captured = null;
+      const originalFetch = window.fetch;
+      window.fetch = async (url, opts) => {
+        if (typeof opts.body.append === 'function') {
+          const fields = {};
+          for (const [k, v] of opts.body.entries()) fields[k] = v;
+          captured = fields;
+        }
+        return {
+          ok: true,
+          text: async () => JSON.stringify({ text: 'transcribed text' })
+        };
+      };
+      try {
+        const api = new WhisperAPI({
+          whisper: {
+            endpoint: 'https://example.com/v1/audio/transcriptions',
+            apiFormat: 'openai',
+            apiKey: 'k',
+            model: 'qwen3-asr',
+            prompt: 'Hotword',
+            language: 'de'
+          }
+        });
+        await api.transcribe(new Blob(['x'], { type: 'audio/wav' }));
+        return captured;
+      } finally {
+        window.fetch = originalFetch;
+      }
+    });
+    expect(result.model).toBe('qwen3-asr');
+    expect(result.language).toBe('de');
+    expect(result.prompt).toBe('Hotword');
+  });
+
+  test('transcribeOpenAI omits language when empty', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      let captured = null;
+      const originalFetch = window.fetch;
+      window.fetch = async (url, opts) => {
+        const fields = {};
+        for (const [k, v] of opts.body.entries()) fields[k] = v;
+        captured = fields;
+        return { ok: true, text: async () => JSON.stringify({ text: 'ok' }) };
+      };
+      try {
+        const api = new WhisperAPI({
+          whisper: {
+            endpoint: 'https://example.com/v1/audio/transcriptions',
+            apiFormat: 'openai',
+            apiKey: 'k',
+            model: 'whisper-1',
+            language: ''
+          }
+        });
+        await api.transcribe(new Blob(['x'], { type: 'audio/wav' }));
+        return captured;
+      } finally {
+        window.fetch = originalFetch;
+      }
+    });
+    expect(result.language).toBeUndefined();
+  });
+
+  test('Language field is rendered, defaults to en, and persists', async ({ page }) => {
+    await page.click('#settingsToggle');
+    await page.click('.settings-tab[data-tab="voice"]');
+    const value = await page.evaluate(() => document.getElementById('whisper-language')?.value);
+    expect(value).toBe('en');
+
+    await page.fill('#whisper-language', 'de');
+    await page.click('#saveConfig');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('whisper-recorder-config')).whisper);
+    expect(saved.language).toBe('de');
+  });
+
   test('LLM is skipped when disabled, even if both texts are available', async ({ page }) => {
     await page.evaluate(() => {
       const config = configManager.config;

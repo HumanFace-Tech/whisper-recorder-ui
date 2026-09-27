@@ -77,13 +77,16 @@ class WhisperAPI {
 
   async transcribeLocal(audioBlob) {
     const { whisper } = this.config;
-    
+
     // Some local servers expect 'audio_file', others 'file'
     const tryTranscribe = async (fieldName) => {
       const formData = new FormData();
       formData.append(fieldName, audioBlob, 'recording.wav');
       formData.append('task', 'transcribe');
-      formData.append('language', 'auto');
+      // Fall back to 'auto' when no language is configured so older
+      // ahmetoner-style servers that accept only the literal string "auto"
+      // still work.
+      formData.append('language', (whisper.language && whisper.language.trim()) || 'auto');
       formData.append('output', 'txt');
 
       const response = await fetch(whisper.endpoint, {
@@ -126,6 +129,14 @@ class WhisperAPI {
     // Add optional prompt parameter if provided
     if (whisper.prompt && whisper.prompt.trim()) {
       formData.append('prompt', whisper.prompt.trim());
+    }
+
+    // Send language when configured. qwen3-asr honors it (locks the model
+    // to a single language, fixing the auto-detect mixing bug on noisy or
+    // bilingual audio). Whisper and most OpenAI-compatible ASRs also
+    // accept this field. Empty value → omit so the server picks default.
+    if (whisper.language && whisper.language.trim()) {
+      formData.append('language', whisper.language.trim());
     }
 
     try {

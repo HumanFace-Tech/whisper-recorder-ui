@@ -5,7 +5,8 @@ const DEFAULT_CONFIG = {
     apiFormat: 'local', // 'local' | 'openai'
     apiKey: '',
     model: '',
-    prompt: '' // Optional: Guide transcription with context, proper nouns, or style
+    prompt: '', // Optional: Guide transcription with context, proper nouns, or style
+    language: 'en' // ISO-639-1 code; leave empty for auto-detect (qwen3-asr, Whisper both honor)
   },
   llm: {
     apiFormat: 'ollama', // 'ollama' | 'openai' | 'custom'
