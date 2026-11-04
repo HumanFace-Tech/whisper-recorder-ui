@@ -180,7 +180,8 @@ class WhisperRecorderApp {
         LoadingManager.hide();
         this.processedText = null;
         this.updateStatusSection('process', '');
-        Toast.success('Transcription complete (LLM disabled)');
+
+        await this.copyToClipboard('raw');
         return;
       }
 

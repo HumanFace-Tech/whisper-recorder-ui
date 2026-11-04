@@ -14,6 +14,17 @@ if (fs.existsSync(keysPath)) {
 }
 
 test.describe('Whisper Recorder UI Play-through', () => {
+  async function spyOnClipboardCopies(page) {
+    await page.evaluate(() => {
+      window.__copied = [];
+      const originalCopy = ClipboardUtils.copy.bind(ClipboardUtils);
+      ClipboardUtils.copy = async (text) => {
+        window.__copied.push(text);
+        return originalCopy(text);
+      };
+    });
+  }
+
   test.beforeEach(async ({ page }) => {
     // Setup Mocks
     await page.addInitScript(() => {
@@ -45,6 +56,11 @@ test.describe('Whisper Recorder UI Play-through', () => {
         const isExternalApi = !isLocalhost;
 
         if (isExternalApi && !window.__USE_REAL_APIS__) {
+          if (url.includes('/asr')) return {
+            ok: true,
+            text: async () => "Mocked transcription.",
+            json: async () => ({ text: "Mocked transcription." })
+          };
           if (url.includes('transcriptions')) return { 
             ok: true, 
             text: async () => "Mocked transcription.",
@@ -219,6 +235,94 @@ test.describe('Whisper Recorder UI Play-through', () => {
     expect(state.processStatusClass).not.toMatch(/completed|active|clickable/);
     expect(state.copyPolishedVisible).toBe(false);
     expect(state.copyRawVisible).toBe(true);
+  });
+
+  test('raw transcription is auto-copied when LLM is disabled', async ({ page }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
+      origin: 'http://localhost:8080'
+    });
+    await page.evaluate(() => {
+      const config = configManager.config;
+      config.llm.enabled = false;
+      configManager.save();
+    });
+    await spyOnClipboardCopies(page);
+
+    await page.click('#recordButton');
+    await page.waitForTimeout(300);
+    await page.click('#recordButton', { force: true });
+
+    await page.waitForFunction(() => window.__copied.length > 0, null, { timeout: 10000 });
+    await expect(page.locator('#toast')).toHaveText('Copied raw text to clipboard!');
+
+    const state = await page.evaluate(() => ({
+      copied: window.__copied,
+      currentText: window.app.currentText,
+      processedText: window.app.processedText,
+      toast: document.getElementById('toast').textContent
+    }));
+
+    expect(state.currentText).toBeTruthy();
+    expect(state.processedText).toBeNull();
+    expect(state.copied).toEqual([state.currentText]);
+    expect(state.toast).toBe('Copied raw text to clipboard!');
+
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(state.currentText);
+
+    await page.click('#copyRawButton');
+    await page.waitForFunction(() => window.__copied.length > 1, null, { timeout: 5000 });
+    expect(await page.evaluate(() => window.__copied)).toEqual([
+      state.currentText,
+      state.currentText
+    ]);
+  });
+
+  test('raw auto-copy failure remains visible', async ({ page }) => {
+    await page.evaluate(() => {
+      configManager.config.llm.enabled = false;
+      configManager.save();
+      ClipboardUtils.copy = async () => false;
+    });
+
+    await page.click('#recordButton');
+    await page.waitForTimeout(300);
+    await page.click('#recordButton', { force: true });
+
+    await expect(page.locator('#toast')).toHaveText('Failed to copy to clipboard');
+    await expect(page.locator('#copyRawButton')).toBeVisible();
+  });
+
+  test('polished text is auto-copied when LLM is enabled', async ({ page }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
+      origin: 'http://localhost:8080'
+    });
+    await page.evaluate(() => {
+      const config = configManager.config;
+      config.llm.enabled = true;
+      config.llm.apiFormat = 'openai';
+      config.llm.endpoint = 'https://api.groq.com/openai/v1/chat/completions';
+      config.llm.model = 'llama-3.3-70b-versatile';
+      config.llm.apiKey = 'test-key';
+      configManager.save();
+    });
+    await spyOnClipboardCopies(page);
+
+    await page.click('#recordButton');
+    await page.waitForTimeout(300);
+    await page.click('#recordButton', { force: true });
+
+    await page.waitForFunction(() => window.__copied.length > 0, null, { timeout: 10000 });
+
+    const state = await page.evaluate(() => ({
+      copied: window.__copied,
+      currentText: window.app.currentText,
+      processedText: window.app.processedText
+    }));
+
+    expect(state.processedText).toBe('Mocked AI output.');
+    expect(state.copied).toEqual([state.processedText]);
+
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Mocked AI output.');
   });
 
   test('stripReasoning removes <think> blocks from LLM output', async () => {

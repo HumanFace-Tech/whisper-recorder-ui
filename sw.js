@@ -1,6 +1,6 @@
 // Service Worker for PWA functionality
 
-const CACHE_NAME = 'whisper-recorder-ui-v3.22';
+const CACHE_NAME = 'whisper-recorder-ui-v3.23';
 const urlsToCache = [
   '/',
   '/index.html',

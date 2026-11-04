@@ -50,7 +50,7 @@ Visit: **[https://humanface-tech.github.io/whisper-recorder-ui/](https://humanfa
 1. **🎤 Recording**: Captures high-quality audio directly from your browser using the Web Audio API
 2. **🔤 Transcription**: Sends the audio to a Whisper ASR service (local or cloud-based) for speech-to-text conversion
 3. **🤖 AI Processing**: Sends the raw transcription to an LLM for intelligent formatting, grammar fixes, and text refinement
-4. **📋 Output**: Displays both raw transcription and processed text with one-click copy to clipboard
+4. **📋 Output**: Displays the transcription and attempts to automatically copy the final text to the clipboard. If AI processing is disabled, it copies the raw transcription instead. Clipboard access depends on browser permissions.
 
 The entire app runs client-side with no backend dependencies, making it completely portable and privacy-friendly.
 
