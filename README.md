@@ -58,6 +58,46 @@ The entire app runs client-side with no backend dependencies, making it complete
 
 *For detailed technical background, read the [Voice to Code - Blog Article](https://nikro.me/articles/professional/whisper-voice-code/).*
 
+## Configuring API Keys
+
+### Entering keys in the settings UI
+
+1. Click the ⚙️ gear icon to open the settings panel.
+2. In the **Voice** tab, enter your Whisper API key in the **API Key** field (`#whisper-key`) if your transcription service requires one.
+3. In the **Formatting** tab, enter your LLM API key in the **API Key** field (`#llm-key`) if your LLM service requires one.
+4. Click **Save**.
+
+The one-click presets (**Groq Everywhere**, **OpenAI Combo**, **Local Setup**) prefill endpoints, API formats and models for you, but the cloud presets leave the API Key fields empty for you to fill in. **Local Setup** targets local services (local Whisper and Ollama) and needs no API key.
+
+### Reusing one key for both services
+
+If both your transcription and formatting services use the same endpoint and credentials (for example, Groq for both, or a unified OpenAI-compatible server), enable **Reuse API from VOICE** in the **Formatting** tab. The LLM then uses the Voice tab's endpoint, API format and API key, so you only need to enter the key once.
+
+### Where keys are stored
+
+All settings, including `whisper.apiKey` and `llm.apiKey`, are saved by `js/config.js` as JSON in your browser's `localStorage` under the key `whisper-recorder-config`. This means:
+
+- Keys stay in that browser on that device only. They are not synced between browsers or devices.
+- Keys are stored in **plain text** in browser storage and are visible to anyone who can access that browser. Do not use them on a shared computer.
+- Keys are only sent to the API endpoints you configured; the app itself sends them nowhere else.
+- The **Export** and **Import** buttons in the settings panel save and load the full configuration (including keys) as a JSON file, which is handy for backups or moving your setup to another browser. **Reset** clears your settings back to the defaults, including removing stored keys.
+
+For connection or key-related failures, see the **API Connection Issues** and **CORS** entries in [Troubleshooting](#troubleshooting).
+
+### Test keys for the Playwright suite
+
+`tests/keys.example.json` is a template showing the shape of a local `tests/keys.json` file used by the Playwright tests (`tests/playthrough.spec.js`) when the app is served at `http://localhost:8080`:
+
+```json
+{
+  "openai_api_key": "your-openai-key-here",
+  "groq_api_key": "your-groq-key-here",
+  "ollama_endpoint": "http://localhost:11434/api/generate"
+}
+```
+
+To run the tests with real credentials, copy `tests/keys.example.json` to `tests/keys.json` and fill in your values. Currently only `groq_api_key` is consumed by the test suite: when set, it fills both the Whisper (`#whisper-key`) and LLM (`#llm-key`) key fields in the Groq preset test. `openai_api_key` and `ollama_endpoint` are placeholders and are not currently read by the suite. The example values are not real keys. `tests/keys.json` is listed in `.gitignore`, so copy it locally and do not commit it.
+
 ## Quick Setup with Presets
 
 v2 introduces **one-click configuration presets** for the most popular setups. Just click the ⚙️ settings icon and choose:
