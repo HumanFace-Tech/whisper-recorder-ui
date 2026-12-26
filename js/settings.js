@@ -744,7 +744,7 @@ class SettingsManager {
       customOpt.textContent = '✏️ Custom model…';
       select.appendChild(customOpt);
 
-      if (prevWasCustom) select.value = '__custom__';
+      if (prevWasCustom && customInput?.value.trim()) select.value = '__custom__';
 
       select.classList.remove('hidden');
       hint?.classList.add('hidden');
