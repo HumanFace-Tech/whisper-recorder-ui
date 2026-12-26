@@ -1,0 +1,9 @@
+version: 1
+checks:
+  playwright:
+    image: mcr.microsoft.com/playwright:v1.55.0-noble
+    setup: npm install --no-save --no-package-lock @playwright/test@1.55.0 http-server@14.1.1
+    run: npx http-server -p 8080 -s . >/tmp/http-server.log 2>&1 & server=$!; sleep 1; npx playwright test tests/playthrough.spec.js; status=$?; kill $server; exit $status
+requests:
+  egress:
+  - registry.npmjs.org
