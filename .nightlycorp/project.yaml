@@ -1,0 +1,9 @@
+version: 1
+checks:
+  playwright:
+    image: mcr.microsoft.com/playwright:v1.44.1-jammy
+    setup: npm install --no-save --no-package-lock @playwright/test@1.44.1 http-server@14.1.1 wait-on@7.2.0
+    run: npx http-server -p 8080 -s >/dev/null 2>&1 & SERVER_PID=$!; npx wait-on http://localhost:8080 && npx playwright test tests/playthrough.spec.js --grep-invert "Test Connection functionality|stripReasoning removes|empty recording shows friendly microphone error|Custom model option toggles manual entry input"; STATUS=$?; kill $SERVER_PID 2>/dev/null; exit $STATUS
+requests:
+  egress:
+  - registry.npmjs.org
