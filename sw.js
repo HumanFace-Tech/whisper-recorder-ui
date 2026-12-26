@@ -1,18 +1,18 @@
 // Service Worker for PWA functionality
 
-const CACHE_NAME = 'whisper-recorder-ui-v3.23';
+const CACHE_NAME = 'whisper-recorder-ui-v3.24';
 const urlsToCache = [
-  '/',
-  '/index.html',
-  '/css/styles.css',
-  '/js/config.js',
-  '/js/utils.js',
-  '/js/api.js',
-  '/js/settings.js',
-  '/js/lib/lamejs.min.js',
-  '/js/app.js',
-  '/manifest.json',
-  'https://fonts.googleapis.com/icon?family=Material+Icons'
+  './',
+  './index.html',
+  './css/styles.css',
+  './js/config.js',
+  './js/utils.js',
+  './js/api.js',
+  './js/settings.js',
+  './js/lib/lamejs.min.js',
+  './js/app.js',
+  './manifest.json',
+  './assets/fonts/material-icons/material-icons.woff2'
 ];
 
 // Install event - cache resources
@@ -21,7 +21,11 @@ self.addEventListener('install', event => {
     caches.open(CACHE_NAME)
       .then(cache => {
         console.log('Opened cache');
-        return cache.addAll(urlsToCache);
+        // Bypass the browser HTTP cache so stale index.html or CSS cannot be stored.
+        const requests = urlsToCache.map(
+          url => new Request(new URL(url, self.location.href).href, { cache: 'reload' })
+        );
+        return cache.addAll(requests);
       })
       .catch(error => {
         console.error('Failed to cache resources during install:', error);
@@ -40,7 +44,8 @@ self.addEventListener('fetch', event => {
   }
 
   event.respondWith(
-    caches.match(event.request)
+    caches.open(CACHE_NAME)
+      .then(cache => cache.match(event.request))
       .then(response => {
         // Return cached version or fetch from network
         if (response) {
@@ -72,29 +77,29 @@ self.addEventListener('fetch', event => {
       .catch(() => {
         // Return a fallback page for navigation requests when offline
         if (event.request.destination === 'document') {
-          return caches.match('/index.html');
+          return caches.open(CACHE_NAME)
+            .then(cache => cache.match('./index.html'));
         }
       })
   );
 });
 
-// Activate event - clean up old caches
+// Activate event - clean up old caches from this app
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(cacheNames => {
-      return Promise.all(
-        cacheNames.map(cacheName => {
-          if (cacheName !== CACHE_NAME) {
+    caches.keys()
+      .then(cacheNames => Promise.all(
+        cacheNames
+          .filter(cacheName =>
+            cacheName.startsWith('whisper-recorder-ui-') && cacheName !== CACHE_NAME
+          )
+          .map(cacheName => {
             console.log('Deleting old cache:', cacheName);
             return caches.delete(cacheName);
-          }
-        })
-      );
-    })
+          })
+      ))
+      .then(() => self.clients.claim())
   );
-  
-  // Claim all clients immediately
-  return self.clients.claim();
 });
 
 // Handle background sync for offline functionality
@@ -112,8 +117,8 @@ self.addEventListener('push', event => {
     
     const options = {
       body: data.body,
-      icon: '/assets/icon-192x192.png',
-      badge: '/assets/icon-72x72.png',
+      icon: './assets/icon-192x192.png',
+      badge: './assets/icon-72x72.png',
       tag: 'voice-text-notification'
     };
 
@@ -128,6 +133,6 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   
   event.waitUntil(
-    clients.openWindow('/')
+    clients.openWindow(self.registration.scope)
   );
 });
