@@ -630,6 +630,15 @@ test.describe('Whisper Recorder UI Play-through', () => {
     expect(cacheInfo.hasFont).toBe(true);
     expect(cacheInfo.fontBytes).toBeGreaterThan(1000);
 
+    // In Chromium, context.setOffline(true) does not block a service worker's own
+    // network fetches. Disable fetch inside the active worker as well so the reload
+    // can only succeed if the page and its CSS/font come from the service worker cache.
+    const swWorker = context.serviceWorkers().find(worker => worker.url().includes('/sw.js'));
+    expect(swWorker, 'expected an active service worker').toBeTruthy();
+    await swWorker.evaluate(() => {
+      self.fetch = () => Promise.reject(new TypeError('Network disabled by test'));
+    });
+
     const client = await context.newCDPSession(page);
     await client.send('Network.clearBrowserCache');
     await context.setOffline(true);
